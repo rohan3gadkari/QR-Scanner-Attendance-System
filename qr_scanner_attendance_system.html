@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR हजेरी प्रणाली | QR Attendance System</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & Noto Sans Devanagari -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- html5-qrcode for real-time camera QR scanning -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <!-- QRCode.js for generating downloadable QR codes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Devanagari"', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Noto Sans Devanagari', 'Inter', sans-serif;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @media print {
+      body * { visibility: hidden; }
+      #id-badge-print-area, #id-badge-print-area * { visibility: visible; }
+      #id-badge-print-area {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        box-shadow: none !important;
+        border: 2px solid #cbd5e1 !important;
+      }
+    }
+
+    .fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    #reader video {
+      border-radius: 0.75rem;
+      object-fit: cover;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Custom Confirmation Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 fade-in">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+          </svg>
+        </div>
+        <h3 id="modal-title" class="text-lg font-bold text-slate-900">पुष्टी करा</h3>
+      </div>
+      <p id="modal-message" class="text-sm text-slate-600 mb-6"></p>
+      <div class="flex items-center justify-end gap-3">
+        <button id="modal-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">रद्द करा</button>
+        <button id="modal-confirm-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 transition shadow-sm">होय, पुढे जा</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+        <!-- Brand Logo -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-indigo-700 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+            </svg>
+          </div>
+          <div>
+            <h1 id="app-title" class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">QR हजेरी प्रणाली</h1>
+            <p id="app-subtitle" class="text-xs text-slate-500 hidden sm:block">शिक्षक आणि विभागप्रमुखांसाठी स्मार्ट उपस्थिती व्यवस्थापन</p>
+          </div>
+        </div>
+
+        <!-- Language Toggle -->
+        <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button id="lang-mr-btn" onclick="setLanguage('mr')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm">
+            मराठी
+          </button>
+          <button id="lang-en-btn" onclick="setLanguage('en')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+            English
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex gap-1 sm:gap-2 overflow-x-auto pb-0 -mb-px no-scrollbar">
+        <button data-tab="dashboard" onclick="switchTab('dashboard')" class="tab-btn flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+          <span data-i18n="tab_dashboard">डॅशबोर्ड / हजेरी</span>
+        </button>
+
+        <button data-tab="classes" onclick="switchTab('classes')" class="tab-btn flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+          </svg>
+          <span data-i18n="tab_classes">वर्ग / टीम व्यवस्थापन</span>
+        </button>
+
+        <button data-tab="generator" onclick="switchTab('generator')" class="tab-btn flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+          </svg>
+          <span data-i18n="tab_generator">सदस्य व QR जनरेटर</span>
+        </button>
+
+        <button data-tab="scanner" onclick="switchTab('scanner')" class="tab-btn flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+          <span data-i18n="tab_scanner">लाइव्ह QR स्कॅनर</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ============================================================ -->
+    <!-- TAB 1: DASHBOARD / ATTENDANCE LOG                            -->
+    <!-- ============================================================ -->
+    <section id="tab-dashboard" class="tab-panel fade-in space-y-6">
+      <!-- 4 KPI Summary Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-sm font-medium text-slate-500" data-i18n="stat_classes">एकूण वर्ग / टीम</p>
+            <h2 id="stat-total-classes" class="text-3xl font-bold text-slate-900 mt-1">0</h2>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-sm font-medium text-slate-500" data-i18n="stat_total">एकूण सदस्य</p>
+            <h2 id="stat-total-members" class="text-3xl font-bold text-slate-900 mt-1">0</h2>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-sm font-medium text-slate-500" data-i18n="stat_present">आज उपस्थित</p>
+            <h2 id="stat-present-today" class="text-3xl font-bold text-emerald-600 mt-1">0</h2>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+          <div class="min-w-0 pr-2">
+            <p class="text-sm font-medium text-slate-500" data-i18n="stat_last">शेवटचे स्कॅन</p>
+            <h2 id="stat-last-scanned" class="text-base font-bold text-slate-900 mt-1 truncate">—</h2>
+            <p id="stat-last-time" class="text-xs text-slate-500 truncate"></p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attendance Table Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="flex flex-col sm:flex-row gap-3 flex-1">
+            <!-- Search -->
+            <div class="relative flex-1 max-w-xs">
+              <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+              <input id="search-input" type="text" oninput="renderAttendanceTable()" placeholder="नाव किंवा आयडी शोधा..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none transition">
+            </div>
+
+            <!-- Class/Team Filter -->
+            <select id="dashboard-class-filter" onchange="renderAttendanceTable()" class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none transition">
+              <option value="ALL">सर्व वर्ग / टीम</option>
+            </select>
+
+            <!-- Date Filter -->
+            <input id="date-filter" type="date" onchange="renderAttendanceTable()" class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none transition">
+          </div>
+
+          <!-- Actions -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="exportToCSV()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+              </svg>
+              <span data-i18n="btn_export">CSV एक्सपोर्ट</span>
+            </button>
+
+            <button onclick="promptClearToday()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+              </svg>
+              <span data-i18n="btn_clear_today">आजच्या नोंदी पुसा</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                <th class="py-3.5 px-5" data-i18n="th_id">आयडी (ID)</th>
+                <th class="py-3.5 px-5" data-i18n="th_name">नाव</th>
+                <th class="py-3.5 px-5" data-i18n="th_class">वर्ग / टीम</th>
+                <th class="py-3.5 px-5" data-i18n="th_date">तारीख</th>
+                <th class="py-3.5 px-5" data-i18n="th_time">वेळ</th>
+                <th class="py-3.5 px-5 text-right" data-i18n="th_status">स्थिती</th>
+              </tr>
+            </thead>
+            <tbody id="attendance-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+
+        <div id="attendance-empty" class="hidden py-14 text-center px-4">
+          <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-3">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+            </svg>
+          </div>
+          <p class="text-slate-600 font-medium" data-i18n="empty_attendance">कोणतीही हजेरी नोंद आढळली नाही.</p>
+          <p class="text-slate-400 text-xs mt-1" data-i18n="empty_attendance_hint">हजेरी नोंदवण्यासाठी 'लाइव्ह QR स्कॅनर' टॅबवर जा.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- TAB 2: MANAGE CLASSES / TEAMS                                -->
+    <!-- ============================================================ -->
+    <section id="tab-classes" class="tab-panel hidden fade-in space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Create Class/Team Form -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <h2 class="text-lg font-bold text-slate-900 mb-1" data-i18n="class_form_heading">नवीन वर्ग / टीम तयार करा</h2>
+          <p class="text-xs text-slate-500 mb-5" data-i18n="class_form_sub">शिक्षक किंवा विभागप्रमुख म्हणून वर्ग किंवा कर्मचारी टीम तयार करा</p>
+
+          <form id="class-form" onsubmit="handleCreateClass(event)" class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1" data-i18n="label_class_id">वर्ग / टीम कोड (ID) *</label>
+              <input id="class-id-input" type="text" required placeholder="उदा. MECH-3A किंवा HR-TEAM" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none uppercase">
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1" data-i18n="label_class_name">वर्ग / टीमचे नाव *</label>
+              <input id="class-name-input" type="text" required placeholder="उदा. TY Mechanical - A" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none">
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1" data-i18n="label_dept">विभाग (Department) *</label>
+              <input id="class-dept-input" type="text" required placeholder="उदा. Mechanical Engineering" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none">
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1" data-i18n="label_class_type">प्रकार (Type)</label>
+              <select id="class-type-input" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none">
+                <option value="Class" data-i18n="opt_class">वर्ग (Class - Students)</option>
+                <option value="Team" data-i18n="opt_team">टीम (Team - Employees)</option>
+              </select>
+            </div>
+
+            <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+              </svg>
+              <span data-i18n="btn_create_class">वर्ग / टीम तयार करा</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Classes List -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900" data-i18n="classes_list_title">तयार केलेले वर्ग / टीम</h3>
+            <span id="classes-count-badge" class="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 text-xs font-bold">0</span>
+          </div>
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                  <th class="py-3 px-5" data-i18n="th_code">कोड</th>
+                  <th class="py-3 px-5" data-i18n="th_name">नाव</th>
+                  <th class="py-3 px-5" data-i18n="th_dept">विभाग</th>
+                  <th class="py-3 px-5 text-center" data-i18n="th_members_count">सदस्य</th>
+                  <th class="py-3 px-5 text-right" data-i18n="th_actions">कृती</th>
+                </tr>
+              </thead>
+              <tbody id="classes-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- TAB 3: MEMBERS, BULK CSV IMPORT & QR GENERATOR               -->
+    <!-- ============================================================ -->
+    <section id="tab-generator" class="tab-panel hidden fade-in space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Registration Form + Bulk CSV -->
+        <div class="lg:col-span-6 space-y-6">
+          <!-- Single Member Form -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <h2 class="text-lg font-bold text-slate-900 mb-1" data-i18n="gen_heading">सदस्य जोडा व QR तयार करा</h2>
+            <p class="text-xs text-slate-500 mb-5" data-i18n="gen_sub">विद्यार्थी किंवा कर्मचारी निवडलेल्या वर्ग/टीममध्ये जोडा</p>
+
+            <form id="qr-form" onsubmit="handleGenerateQR(event)" class="space-y-4">
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1" data-i18n="label_select_class">वर्ग / टीम निवडा *</label>
+                <select id="gen-class" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none"></select>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1" data-i18n="label_id">विद्यार्थी / कर्मचारी आयडी *</label>
+                  <input id="gen-id" type="text" required placeholder="उदा. STU104" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none uppercase">
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1" data-i18n="label_role">भूमिका (Role)</label>
+                  <select id="gen-role" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none">
+                    <option value="Student" data-i18n="opt_student">विद्यार्थी (Student)</option>
+                    <option value="Employee" data-i18n="opt_employee">कर्मचारी (Employee)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1" data-i18n="label_name">पूर्ण नाव *</label>
+                <input id="gen-name" type="text" required placeholder="उदा. स्नेहा पाटील" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none">
+              </div>
+
+              <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+                </svg>
+                <span data-i18n="btn_generate">QR कोड तयार करा व सेव्ह करा</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Bulk CSV Import Card -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <h3 class="text-base font-bold text-slate-900 mb-1" data-i18n="bulk_heading">एकत्रित CSV आयात (Bulk Import)</h3>
+            <p class="text-xs text-slate-500 mb-3" data-i18n="bulk_sub">प्रत्येक ओळीवर <code class="bg-slate-100 px-1 rounded">id,name,classId</code> या फॉरमॅटमध्ये पेस्ट करा किंवा CSV अपलोड करा.</p>
+            
+            <div class="mb-3">
+              <input id="csv-file-input" type="file" accept=".csv,.txt" onchange="handleCSVFileUpload(event)" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer">
+            </div>
+
+            <textarea id="bulk-csv-textarea" rows="3" placeholder="STU105,अमित जोशी,MECH-3A&#10;STU106,कविता देशमुख,MECH-3A" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-xs font-mono outline-none mb-3"></textarea>
+
+            <button onclick="handleBulkImport()" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+              </svg>
+              <span data-i18n="btn_bulk_import">CSV मधून सदस्य जोडा</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Printable ID Badge Preview -->
+        <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900 self-start mb-4" data-i18n="badge_preview">ओळखपत्र (ID Card) प्रिव्ह्यू</h3>
+
+          <div id="id-badge-print-area" class="w-full max-w-xs bg-white rounded-2xl border-2 border-indigo-100 shadow-md overflow-hidden text-center">
+            <div class="bg-gradient-to-r from-indigo-600 to-indigo-700 text-white py-3 px-4">
+              <p class="text-xs uppercase tracking-widest opacity-80" data-i18n="badge_org">QR हजेरी प्रणाली</p>
+              <p class="text-sm font-bold" data-i18n="badge_card_title">ओळखपत्र / ID BADGE</p>
+            </div>
+            <div class="p-5 flex flex-col items-center">
+              <div id="qrcode-container" class="p-3 bg-white border border-slate-200 rounded-xl shadow-inner mb-4 flex items-center justify-center min-h-[184px] min-w-[184px]"></div>
+              <h4 id="badge-name" class="text-lg font-bold text-slate-900">—</h4>
+              <p id="badge-class" class="text-sm text-indigo-600 font-medium mt-0.5">—</p>
+              <span id="badge-id" class="mt-2 inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold tracking-wider">—</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-3 w-full max-w-xs mt-5">
+            <button onclick="downloadQRCode()" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+              </svg>
+              <span data-i18n="btn_download_png">PNG डाउनलोड</span>
+            </button>
+            <button onclick="window.print()" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+              </svg>
+              <span data-i18n="btn_print">प्रिंट करा</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Registered Members Directory -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900" data-i18n="registered_list_title">नोंदणीकृत सदस्य यादी</h3>
+          <span id="members-count-badge" class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">0</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                <th class="py-3 px-5" data-i18n="th_id">आयडी (ID)</th>
+                <th class="py-3 px-5" data-i18n="th_name">नाव</th>
+                <th class="py-3 px-5" data-i18n="th_class">वर्ग / टीम</th>
+                <th class="py-3 px-5" data-i18n="th_role">भूमिका</th>
+                <th class="py-3 px-5 text-right" data-i18n="th_actions">कृती</th>
+              </tr>
+            </thead>
+            <tbody id="members-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- TAB 4: LIVE QR SCANNER                                       -->
+    <!-- ============================================================ -->
+    <section id="tab-scanner" class="tab-panel hidden fade-in">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Camera Card -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900" data-i18n="scanner_heading">लाइव्ह कॅमेरा स्कॅनर</h2>
+              <p class="text-xs text-slate-500 mt-0.5" data-i18n="scanner_sub">प्रथम सक्रिय वर्ग/टीम निवडा आणि QR कोड स्कॅन करा</p>
+            </div>
+            <span id="scanner-status-pill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 w-fit">
+              <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+              <span data-i18n="status_stopped">बंद आहे</span>
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+            <div>
+              <label for="scanner-class-select" class="block text-xs font-medium text-slate-600 mb-1" data-i18n="label_active_class">सक्रिय वर्ग / टीम</label>
+              <select id="scanner-class-select" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            </div>
+            <div>
+              <label for="camera-select" class="block text-xs font-medium text-slate-600 mb-1" data-i18n="label_camera">कॅमेरा निवडा</label>
+              <select id="camera-select" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="">Default Camera</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="relative rounded-2xl overflow-hidden bg-slate-900 aspect-[4/3] sm:aspect-video flex items-center justify-center border border-slate-200">
+            <div id="reader" class="w-full h-full"></div>
+            <div id="reader-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 p-6 text-center pointer-events-none">
+              <svg class="w-14 h-14 mb-3 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+              </svg>
+              <p class="text-sm font-medium text-slate-300" data-i18n="camera_prompt">स्कॅनिंग सुरू करण्यासाठी खालील बटणावर क्लिक करा</p>
+              <p class="text-xs text-slate-400 mt-1" data-i18n="https_note">टीप: कॅमेऱ्यासाठी HTTPS किंवा localhost आवश्यक आहे.</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-3 mt-5">
+            <button id="btn-start-scan" onclick="startScanner()" class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+              <span data-i18n="btn_start_scan">स्कॅनर सुरू करा</span>
+            </button>
+
+            <button id="btn-stop-scan" onclick="stopScanner()" disabled class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-100 text-slate-400 text-sm font-semibold cursor-not-allowed transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"/>
+              </svg>
+              <span data-i18n="btn_stop_scan">स्कॅनर थांबवा</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Side: Manual Check-In + Last Scan Card -->
+        <div class="lg:col-span-5 space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <h3 class="text-base font-bold text-slate-900 mb-1" data-i18n="manual_heading">मॅन्युअल चेक-इन (पर्यायी)</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="manual_sub">कॅमेरा नसल्यास थेट आयडी टाकून हजेरी नोंदवा (उदा. STU101)</p>
+            <form onsubmit="handleManualCheckIn(event)" class="flex gap-2">
+              <input id="manual-id-input" type="text" required placeholder="STU101" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-sm outline-none uppercase">
+              <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition whitespace-nowrap" data-i18n="btn_mark_present">नोंद करा</button>
+            </form>
+            <div class="mt-3 flex flex-wrap items-center gap-1.5">
+              <span class="text-xs text-slate-400 mr-1" data-i18n="quick_test">चाचणी:</span>
+              <button type="button" onclick="processScannedData('STU101')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 font-medium transition">STU101</button>
+              <button type="button" onclick="processScannedData('STU102')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 font-medium transition">STU102</button>
+              <button type="button" onclick="processScannedData('STU103')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 font-medium transition">STU103</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <h3 class="text-base font-bold text-slate-900 mb-4" data-i18n="last_scan_card_title">शेवटच्या स्कॅनचा तपशील</h3>
+            <div id="last-scan-content" class="text-center py-6 text-slate-400">
+              <svg class="w-12 h-12 mx-auto mb-2 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+              </svg>
+              <p class="text-sm" data-i18n="waiting_scan">स्कॅनची प्रतीक्षा करत आहे...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
+    <p id="footer-text">QR हजेरी प्रणाली © 2026 — डेटा तुमच्या ब्राउझरमध्ये सुरक्षितपणे (localStorage) जतन केला जातो.</p>
+  </footer>
+
+  <!-- ============================================================ -->
+  <!-- APPLICATION JAVASCRIPT                                       -->
+  <!-- ============================================================ -->
+  <script>
+    const I18N = {
+      mr: {
+        app_title: "QR हजेरी प्रणाली",
+        app_subtitle: "शिक्षक आणि विभागप्रमुखांसाठी स्मार्ट उपस्थिती व्यवस्थापन",
+        tab_dashboard: "डॅशबोर्ड / हजेरी",
+        tab_classes: "वर्ग / टीम व्यवस्थापन",
+        tab_generator: "सदस्य व QR जनरेटर",
+        tab_scanner: "लाइव्ह QR स्कॅनर",
+        stat_classes: "एकूण वर्ग / टीम",
+        stat_total: "एकूण सदस्य",
+        stat_present: "आज उपस्थित",
+        stat_last: "शेवटचे स्कॅन",
+        search_placeholder: "नाव किंवा आयडी शोधा...",
+        all_classes: "सर्व वर्ग / टीम",
+        btn_export: "CSV एक्सपोर्ट",
+        btn_clear_today: "आजच्या नोंदी पुसा",
+        th_id: "आयडी (ID)",
+        th_code: "कोड",
+        th_name: "नाव",
+        th_dept: "विभाग",
+        th_class: "वर्ग / टीम",
+        th_role: "भूमिका",
+        th_date: "तारीख",
+        th_time: "वेळ",
+        th_status: "स्थिती",
+        th_members_count: "सदस्य",
+        th_actions: "कृती",
+        status_present: "उपस्थित",
+        empty_attendance: "कोणतीही हजेरी नोंद आढळली नाही.",
+        empty_attendance_hint: "हजेरी नोंदवण्यासाठी 'लाइव्ह QR स्कॅनर' टॅबवर जा.",
+        class_form_heading: "नवीन वर्ग / टीम तयार करा",
+        class_form_sub: "शिक्षक किंवा विभागप्रमुख म्हणून वर्ग किंवा कर्मचारी टीम तयार करा",
+        label_class_id: "वर्ग / टीम कोड (ID) *",
+        label_class_name: "वर्ग / टीमचे नाव *",
+        label_dept: "विभाग (Department) *",
+        label_class_type: "प्रकार (Type)",
+        opt_class: "वर्ग (Class - Students)",
+        opt_team: "टीम (Team - Employees)",
+        btn_create_class: "वर्ग / टीम तयार करा",
+        classes_list_title: "तयार केलेले वर्ग / टीम",
+        gen_heading: "सदस्य जोडा व QR तयार करा",
+        gen_sub: "विद्यार्थी किंवा कर्मचारी निवडलेल्या वर्ग/टीममध्ये जोडा",
+        label_select_class: "वर्ग / टीम निवडा *",
+        label_id: "विद्यार्थी / कर्मचारी आयडी *",
+        label_role: "भूमिका (Role)",
+        opt_student: "विद्यार्थी (Student)",
+        opt_employee: "कर्मचारी (Employee)",
+        label_name: "पूर्ण नाव *",
+        btn_generate: "QR कोड तयार करा व सेव्ह करा",
+        bulk_heading: "एकत्रित CSV आयात (Bulk Import)",
+        bulk_sub: "प्रत्येक ओळीवर id,name,classId या फॉरमॅटमध्ये पेस्ट करा किंवा CSV अपलोड करा.",
+        btn_bulk_import: "CSV मधून सदस्य जोडा",
+        badge_preview: "ओळखपत्र (ID Card) प्रिव्ह्यू",
+        badge_org: "QR हजेरी प्रणाली",
+        badge_card_title: "ओळखपत्र / ID BADGE",
+        btn_download_png: "PNG डाउनलोड",
+        btn_print: "प्रिंट करा",
+        registered_list_title: "नोंदणीकृत सदस्य यादी",
+        btn_view_qr: "QR पहा",
+        btn_delete: "हटवा",
+        scanner_heading: "लाइव्ह कॅमेरा स्कॅनर",
+        scanner_sub: "प्रथम सक्रिय वर्ग/टीम निवडा आणि QR कोड स्कॅन करा",
+        status_stopped: "बंद आहे",
+        status_running: "स्कॅनिंग सुरू...",
+        label_active_class: "सक्रिय वर्ग / टीम",
+        label_camera: "कॅमेरा निवडा",
+        camera_prompt: "स्कॅनिंग सुरू करण्यासाठी खालील बटणावर क्लिक करा",
+        https_note: "टीप: कॅमेऱ्यासाठी HTTPS किंवा localhost आवश्यक आहे.",
+        btn_start_scan: "स्कॅनर सुरू करा",
+        btn_stop_scan: "स्कॅनर थांबवा",
+        manual_heading: "मॅन्युअल चेक-इन (पर्यायी)",
+        manual_sub: "कॅमेरा नसल्यास थेट आयडी टाकून हजेरी नोंदवा (उदा. STU101)",
+        btn_mark_present: "नोंद करा",
+        quick_test: "चाचणी:",
+        last_scan_card_title: "शेवटच्या स्कॅनचा तपशील",
+        waiting_scan: "स्कॅनची प्रतीक्षा करत आहे...",
+        footer_text: "QR हजेरी प्रणाली © 2026 — डेटा तुमच्या ब्राउझरमध्ये सुरक्षितपणे (localStorage) जतन केला जातो.",
+        toast_marked: "हजेरी यशस्वीरित्या नोंदवली!",
+        toast_duplicate: "या वर्गासाठी आजची हजेरी आधीच नोंदवली आहे!",
+        toast_not_found: "हा आयडी नोंदणीकृत नाही.",
+        toast_wrong_class: "हा सदस्य निवडलेल्या वर्ग/टीममधील नाही!",
+        toast_saved: "सदस्य सेव्ह केला आणि QR तयार झाला!",
+        toast_class_created: "नवीन वर्ग/टीम तयार झाली!",
+        toast_class_deleted: "वर्ग/टीम हटवली गेली.",
+        toast_deleted: "सदस्य हटवला गेला.",
+        toast_cleared: "आजच्या सर्व हजेरी नोंदी पुसल्या गेल्या.",
+        toast_no_export: "एक्सपोर्ट करण्यासाठी कोणतीही हजेरी नोंद नाही.",
+        toast_bulk_success: "सदस्य CSV मधून यशस्वीरित्या जोडले गेले!",
+        toast_bulk_empty: "कृपया वैध CSV ओळी (id,name,classId) प्रविष्ट करा.",
+        toast_camera_error: "कॅमेरा सुरू करता आला नाही. HTTPS व कॅमेरा परवानगी तपासा किंवा मॅन्युअल चेक-इन वापरा.",
+        confirm_clear_title: "आजच्या नोंदी पुसायच्या का?",
+        confirm_clear_msg: "यामुळे आजच्या तारखेच्या सर्व हजेरी नोंदी कायमच्या हटवल्या जातील. तुम्हाला खात्री आहे का?",
+        confirm_delete_title: "हटवायचे का?",
+        confirm_delete_msg: "तुम्हाला खात्री आहे की तुम्ही ही नोंद कायमची हटवू इच्छिता?",
+        modal_cancel: "रद्द करा",
+        modal_confirm: "होय, पुढे जा",
+        badge_marked_at: "नोंद वेळ:"
+      },
+      en: {
+        app_title: "QR Attendance System",
+        app_subtitle: "Smart Attendance Management for Teachers & Department Heads",
+        tab_dashboard: "Dashboard / Log",
+        tab_classes: "Manage Classes / Teams",
+        tab_generator: "Members & QR Generator",
+        tab_scanner: "Live QR Scanner",
+        stat_classes: "Total Classes / Teams",
+        stat_total: "Total Members",
+        stat_present: "Present Today",
+        stat_last: "Last Scanned",
+        search_placeholder: "Search by name or ID...",
+        all_classes: "All Classes / Teams",
+        btn_export: "Export CSV",
+        btn_clear_today: "Clear Today's Log",
+        th_id: "ID",
+        th_code: "Code",
+        th_name: "Name",
+        th_dept: "Department",
+        th_class: "Class / Team",
+        th_role: "Role",
+        th_date: "Date",
+        th_time: "Time",
+        th_status: "Status",
+        th_members_count: "Members",
+        th_actions: "Actions",
+        status_present: "Present",
+        empty_attendance: "No attendance records found.",
+        empty_attendance_hint: "Go to the 'Live QR Scanner' tab to mark attendance.",
+        class_form_heading: "Create New Class / Team",
+        class_form_sub: "As a Teacher or HoD, create a new student class or employee team",
+        label_class_id: "Class / Team Code (ID) *",
+        label_class_name: "Class / Team Name *",
+        label_dept: "Department *",
+        label_class_type: "Type",
+        opt_class: "Class (Students)",
+        opt_team: "Team (Employees)",
+        btn_create_class: "Create Class / Team",
+        classes_list_title: "Existing Classes / Teams",
+        gen_heading: "Add Member & Generate QR",
+        gen_sub: "Add a student or employee to an existing class/team",
+        label_select_class: "Select Class / Team *",
+        label_id: "Student / Employee ID *",
+        label_role: "Role",
+        opt_student: "Student",
+        opt_employee: "Employee",
+        label_name: "Full Name *",
+        btn_generate: "Generate QR & Save",
+        bulk_heading: "Bulk CSV Import",
+        bulk_sub: "Paste lines in id,name,classId format or upload a CSV file.",
+        btn_bulk_import: "Import Members from CSV",
+        badge_preview: "ID Badge Preview",
+        badge_org: "QR Attendance System",
+        badge_card_title: "IDENTITY CARD / ID BADGE",
+        btn_download_png: "Download PNG",
+        btn_print: "Print Card",
+        registered_list_title: "Registered Members",
+        btn_view_qr: "View QR",
+        btn_delete: "Delete",
+        scanner_heading: "Live Camera Scanner",
+        scanner_sub: "Select the active Class/Team and scan member QR codes",
+        status_stopped: "Stopped",
+        status_running: "Scanning...",
+        label_active_class: "Active Class / Team",
+        label_camera: "Select Camera",
+        camera_prompt: "Click the button below to start camera scanning",
+        https_note: "Note: Camera access requires HTTPS or localhost.",
+        btn_start_scan: "Start Scanner",
+        btn_stop_scan: "Stop Scanner",
+        manual_heading: "Manual Check-in (Fallback)",
+        manual_sub: "No camera? Type an ID directly to mark attendance (e.g. STU101)",
+        btn_mark_present: "Check In",
+        quick_test: "Test:",
+        last_scan_card_title: "Last Scanned Details",
+        waiting_scan: "Waiting for a scan...",
+        footer_text: "QR Attendance System © 2026 — All data is stored locally in your browser (localStorage).",
+        toast_marked: "Attendance marked successfully!",
+        toast_duplicate: "Already marked present for this class today!",
+        toast_not_found: "ID not registered.",
+        toast_wrong_class: "This member does not belong to the selected Class/Team!",
+        toast_saved: "Member saved and QR code generated!",
+        toast_class_created: "Class/Team created successfully!",
+        toast_class_deleted: "Class/Team deleted.",
+        toast_deleted: "Member removed.",
+        toast_cleared: "Today's attendance records have been cleared.",
+        toast_no_export: "No attendance records to export.",
+        toast_bulk_success: "members imported successfully from CSV!",
+        toast_bulk_empty: "Please provide valid CSV lines (id,name,classId).",
+        toast_camera_error: "Unable to start camera. Check HTTPS/permissions or use manual check-in.",
+        confirm_clear_title: "Clear Today's Log?",
+        confirm_clear_msg: "This will permanently delete all attendance records for today. Are you sure?",
+        confirm_delete_title: "Confirm Delete?",
+        confirm_delete_msg: "Are you sure you want to permanently remove this record?",
+        modal_cancel: "Cancel",
+        modal_confirm: "Yes, Proceed",
+        badge_marked_at: "Marked at:"
+      }
+    };
+
+    const STORAGE_CLASSES = 'qr_att_classes_v2';
+    const STORAGE_MEMBERS = 'qr_att_members_v2';
+    const STORAGE_LOGS = 'qr_att_logs_v2';
+    const STORAGE_LANG = 'qr_att_lang_v2';
+
+    const DEFAULT_CLASSES = [
+      { id: 'MECH-3A', name: 'TY Mechanical - A', dept: 'Mechanical Engineering', type: 'Class' }
+    ];
+
+    const DEFAULT_MEMBERS = [
+      { id: 'STU101', name: 'राहुल शर्मा', classId: 'MECH-3A', role: 'Student' },
+      { id: 'STU102', name: 'प्रिया वर्मा', classId: 'MECH-3A', role: 'Student' },
+      { id: 'STU103', name: 'अमन कुमार', classId: 'MECH-3A', role: 'Student' }
+    ];
+
+    let currentLang = localStorage.getItem(STORAGE_LANG) || 'mr';
+    let classes = [];
+    let members = [];
+    let attendanceLogs = [];
+    let html5QrCode = null;
+    let isScanning = false;
+    let lastScanCooldown = { text: '', time: 0 };
+    let currentPreviewMember = null;
+
+    function getTodayDateString() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getCurrentTimeString() {
+      return new Date().toLocaleTimeString('en-GB', { hour12: false });
+    }
+
+    function loadData() {
+      try {
+        const sc = localStorage.getItem(STORAGE_CLASSES);
+        classes = sc ? JSON.parse(sc) : [...DEFAULT_CLASSES];
+        if (!sc) saveClasses();
+
+        const sm = localStorage.getItem(STORAGE_MEMBERS);
+        members = sm ? JSON.parse(sm) : [...DEFAULT_MEMBERS];
+        if (!sm) saveMembers();
+
+        const sl = localStorage.getItem(STORAGE_LOGS);
+        attendanceLogs = sl ? JSON.parse(sl) : [];
+      } catch (e) {
+        classes = [...DEFAULT_CLASSES];
+        members = [...DEFAULT_MEMBERS];
+        attendanceLogs = [];
+      }
+    }
+
+    function saveClasses() { localStorage.setItem(STORAGE_CLASSES, JSON.stringify(classes)); }
+    function saveMembers() { localStorage.setItem(STORAGE_MEMBERS, JSON.stringify(members)); }
+    function saveLogs() { localStorage.setItem(STORAGE_LOGS, JSON.stringify(attendanceLogs)); }
+
+    function setLanguage(lang) {
+      currentLang = lang;
+      localStorage.setItem(STORAGE_LANG, lang);
+      document.documentElement.lang = lang;
+
+      const mrBtn = document.getElementById('lang-mr-btn');
+      const enBtn = document.getElementById('lang-en-btn');
+      if (lang === 'mr') {
+        mrBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm';
+        enBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+      } else {
+        enBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm';
+        mrBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+      }
+
+      const t = I18N[lang];
+      document.getElementById('app-title').textContent = t.app_title;
+      document.getElementById('app-subtitle').textContent = t.app_subtitle;
+      document.getElementById('search-input').placeholder = t.search_placeholder;
+      document.getElementById('footer-text').textContent = t.footer_text;
+      document.getElementById('modal-cancel-btn').textContent = t.modal_cancel;
+      document.getElementById('modal-confirm-btn').textContent = t.modal_confirm;
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (t[key]) el.textContent = t[key];
+      });
+
+      populateClassDropdowns();
+      updateScannerStatusUI(isScanning);
+      renderClassesTable();
+      renderMembersTable();
+      renderAttendanceTable();
+    }
+
+    function playBeep(type = 'success') {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.setValueAtTime(type === 'success' ? 880 : 320, ctx.currentTime);
+        if (type !== 'success') osc.type = 'triangle';
+        gain.gain.setValueAtTime(0.14, ctx.currentTime);
+        osc.start();
+        osc.stop(ctx.currentTime + (type === 'success' ? 0.14 : 0.22));
+      } catch (e) {}
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-700',
+        warning: 'bg-amber-500 text-white border-amber-600',
+        error: 'bg-rose-600 text-white border-rose-700'
+      };
+      const icons = {
+        success: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>`,
+        warning: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>`,
+        error: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>`
+      };
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-semibold fade-in ${colors[type] || colors.success}`;
+      toast.innerHTML = `<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">${icons[type] || icons.success}</svg><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 3200);
+    }
+
+    let modalCallback = null;
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-message').textContent = message;
+      modalCallback = onConfirm;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      modalCallback = null;
+    }
+    document.getElementById('modal-cancel-btn').addEventListener('click', closeConfirmModal);
+    document.getElementById('modal-confirm-btn').addEventListener('click', () => {
+      if (modalCallback) modalCallback();
+      closeConfirmModal();
+    });
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.classList.toggle('border-indigo-600', isActive);
+        btn.classList.toggle('text-indigo-600', isActive);
+        btn.classList.toggle('border-transparent', !isActive);
+        btn.classList.toggle('text-slate-500', !isActive);
+      });
+      if (tabName === 'scanner') populateCameras();
+      else if (isScanning) stopScanner();
+    }
+
+    function getClassName(classId) {
+      const cls = classes.find(c => c.id === classId);
+      return cls ? `${cls.name} (${cls.id})` : classId;
+    }
+
+    function populateClassDropdowns() {
+      const t = I18N[currentLang];
+      const dashSelect = document.getElementById('dashboard-class-filter');
+      const genSelect = document.getElementById('gen-class');
+      const scanSelect = document.getElementById('scanner-class-select');
+
+      const dashVal = dashSelect.value || 'ALL';
+      const genVal = genSelect.value;
+      const scanVal = scanSelect.value;
+
+      dashSelect.innerHTML = `<option value="ALL">${t.all_classes}</option>`;
+      genSelect.innerHTML = '';
+      scanSelect.innerHTML = '';
+
+      classes.forEach(c => {
+        const label = `${c.name} (${c.id})`;
+        dashSelect.innerHTML += `<option value="${escapeHtml(c.id)}">${escapeHtml(label)}</option>`;
+        genSelect.innerHTML += `<option value="${escapeHtml(c.id)}">${escapeHtml(label)}</option>`;
+        scanSelect.innerHTML += `<option value="${escapeHtml(c.id)}">${escapeHtml(label)}</option>`;
+      });
+
+      if (classes.some(c => c.id === dashVal) || dashVal === 'ALL') dashSelect.value = dashVal;
+      if (classes.some(c => c.id === genVal)) genSelect.value = genVal;
+      if (classes.some(c => c.id === scanVal)) scanSelect.value = scanVal;
+    }
+
+    // ------------------------------------------------------------
+    // CLASS / TEAM MANAGEMENT
+    // ------------------------------------------------------------
+    function handleCreateClass(e) {
+      e.preventDefault();
+      const id = document.getElementById('class-id-input').value.trim().toUpperCase();
+      const name = document.getElementById('class-name-input').value.trim();
+      const dept = document.getElementById('class-dept-input').value.trim();
+      const type = document.getElementById('class-type-input').value;
+      if (!id || !name || !dept) return;
+
+      const idx = classes.findIndex(c => c.id === id);
+      const clsObj = { id, name, dept, type };
+      if (idx >= 0) classes[idx] = clsObj;
+      else classes.push(clsObj);
+
+      saveClasses();
+      populateClassDropdowns();
+      renderClassesTable();
+      updateStats();
+      showToast(I18N[currentLang].toast_class_created, 'success');
+      e.target.reset();
+    }
+
+    function renderClassesTable() {
+      const tbody = document.getElementById('classes-tbody');
+      const t = I18N[currentLang];
+      document.getElementById('classes-count-badge').textContent = classes.length;
+      tbody.innerHTML = '';
+      classes.forEach(c => {
+        const count = members.filter(m => m.classId === c.id).length;
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition';
+        tr.innerHTML = `
+          <td class="py-3 px-5 font-semibold text-indigo-700 whitespace-nowrap">${escapeHtml(c.id)}</td>
+          <td class="py-3 px-5 font-medium text-slate-900 whitespace-nowrap">${escapeHtml(c.name)}</td>
+          <td class="py-3 px-5 text-slate-600 whitespace-nowrap">${escapeHtml(c.dept)}</td>
+          <td class="py-3 px-5 text-center whitespace-nowrap">
+            <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">${count}</span>
+          </td>
+          <td class="py-3 px-5 text-right whitespace-nowrap">
+            <button onclick="promptDeleteClass('${escapeHtml(c.id)}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">${t.btn_delete}</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function promptDeleteClass(classId) {
+      const t = I18N[currentLang];
+      openConfirmModal(t.confirm_delete_title, `${t.confirm_delete_msg} (${classId})`, () => {
+        classes = classes.filter(c => c.id !== classId);
+        saveClasses();
+        populateClassDropdowns();
+        renderClassesTable();
+        updateStats();
+        showToast(t.toast_class_deleted, 'warning');
+      });
+    }
+
+    // ------------------------------------------------------------
+    // MEMBERS, BULK CSV & QR GENERATOR
+    // ------------------------------------------------------------
+    function handleGenerateQR(e) {
+      e.preventDefault();
+      const classId = document.getElementById('gen-class').value;
+      const id = document.getElementById('gen-id').value.trim().toUpperCase();
+      const name = document.getElementById('gen-name').value.trim();
+      const role = document.getElementById('gen-role').value;
+      if (!classId || !id || !name) return;
+
+      const member = { id, name, classId, role };
+      const idx = members.findIndex(m => m.id === id);
+      if (idx >= 0) members[idx] = member;
+      else members.push(member);
+
+      saveMembers();
+      renderMembersTable();
+      renderClassesTable();
+      updateStats();
+      previewMemberQR(member);
+      showToast(I18N[currentLang].toast_saved, 'success');
+      document.getElementById('gen-id').value = '';
+      document.getElementById('gen-name').value = '';
+    }
+
+    function handleCSVFileUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        document.getElementById('bulk-csv-textarea').value = ev.target.result || '';
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function handleBulkImport() {
+      const raw = document.getElementById('bulk-csv-textarea').value.trim();
+      const t = I18N[currentLang];
+      if (!raw) {
+        showToast(t.toast_bulk_empty, 'warning');
+        return;
+      }
+
+      const lines = raw.split(/\r?\n/);
+      let added = 0;
+      lines.forEach(line => {
+        const parts = line.split(',').map(s => s.trim());
+        if (parts.length >= 2 && parts[0] && parts[1]) {
+          const id = parts[0].toUpperCase();
+          if (id === 'ID' || id === 'MEMBER_ID') return; // skip header row
+          const name = parts[1];
+          const classId = (parts[2] || (classes[0] ? classes[0].id : 'GENERAL')).toUpperCase();
+          if (!classes.some(c => c.id === classId)) {
+            classes.push({ id: classId, name: classId, dept: 'Imported', type: 'Class' });
+          }
+          const idx = members.findIndex(m => m.id === id);
+          const obj = { id, name, classId, role: 'Student' };
+          if (idx >= 0) members[idx] = obj;
+          else members.push(obj);
+          added++;
+        }
+      });
+
+      if (added > 0) {
+        saveClasses();
+        saveMembers();
+        populateClassDropdowns();
+        renderClassesTable();
+        renderMembersTable();
+        updateStats();
+        document.getElementById('bulk-csv-textarea').value = '';
+        showToast(`${added} ${t.toast_bulk_success}`, 'success');
+      } else {
+        showToast(t.toast_bulk_empty, 'warning');
+      }
+    }
+
+    function previewMemberQR(member) {
+      currentPreviewMember = member;
+      document.getElementById('badge-name').textContent = member.name;
+      document.getElementById('badge-class').textContent = getClassName(member.classId);
+      document.getElementById('badge-id').textContent = member.id;
+
+      const container = document.getElementById('qrcode-container');
+      container.innerHTML = '';
+      // Encode ONLY short member.id with CorrectLevel.M to prevent UTF-8 overflow with Marathi characters
+      new QRCode(container, {
+        text: member.id,
+        width: 160,
+        height: 160,
+        colorDark: '#0f172a',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+
+    function downloadQRCode() {
+      const container = document.getElementById('qrcode-container');
+      const canvas = container.querySelector('canvas');
+      const img = container.querySelector('img');
+      const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : null);
+      if (!dataUrl || !currentPreviewMember) return;
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `QR_${currentPreviewMember.id}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function renderMembersTable() {
+      const tbody = document.getElementById('members-tbody');
+      const t = I18N[currentLang];
+      document.getElementById('members-count-badge').textContent = members.length;
+      tbody.innerHTML = '';
+      members.forEach(m => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition';
+        tr.innerHTML = `
+          <td class="py-3 px-5 font-semibold text-indigo-700 whitespace-nowrap">${escapeHtml(m.id)}</td>
+          <td class="py-3 px-5 font-medium text-slate-900 whitespace-nowrap">${escapeHtml(m.name)}</td>
+          <td class="py-3 px-5 text-slate-600 whitespace-nowrap">${escapeHtml(getClassName(m.classId))}</td>
+          <td class="py-3 px-5 text-slate-600 whitespace-nowrap">${escapeHtml(m.role || 'Student')}</td>
+          <td class="py-3 px-5 text-right whitespace-nowrap space-x-2">
+            <button onclick="viewMemberQRById('${escapeHtml(m.id)}')" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition">${t.btn_view_qr}</button>
+            <button onclick="promptDeleteMember('${escapeHtml(m.id)}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">${t.btn_delete}</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function viewMemberQRById(id) {
+      const member = members.find(m => m.id === id);
+      if (member) {
+        previewMemberQR(member);
+        document.getElementById('id-badge-print-area').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    function promptDeleteMember(id) {
+      const t = I18N[currentLang];
+      openConfirmModal(t.confirm_delete_title, `${t.confirm_delete_msg} (${id})`, () => {
+        members = members.filter(m => m.id !== id);
+        saveMembers();
+        renderMembersTable();
+        renderClassesTable();
+        updateStats();
+        showToast(t.toast_deleted, 'warning');
+      });
+    }
+
+    // ------------------------------------------------------------
+    // DASHBOARD & ATTENDANCE LOG
+    // ------------------------------------------------------------
+    function updateStats() {
+      const today = getTodayDateString();
+      document.getElementById('stat-total-classes').textContent = classes.length;
+      document.getElementById('stat-total-members').textContent = members.length;
+      document.getElementById('stat-present-today').textContent = attendanceLogs.filter(l => l.date === today).length;
+
+      if (attendanceLogs.length > 0) {
+        const latest = attendanceLogs[0];
+        document.getElementById('stat-last-scanned').textContent = `${latest.name} (${latest.id})`;
+        document.getElementById('stat-last-time').textContent = `${latest.date} • ${latest.time}`;
+      } else {
+        document.getElementById('stat-last-scanned').textContent = '—';
+        document.getElementById('stat-last-time').textContent = '';
+      }
+    }
+
+    function renderAttendanceTable() {
+      const tbody = document.getElementById('attendance-tbody');
+      const emptyEl = document.getElementById('attendance-empty');
+      const search = document.getElementById('search-input').value.trim().toLowerCase();
+      const classFilter = document.getElementById('dashboard-class-filter').value;
+      const dateFilter = document.getElementById('date-filter').value;
+      const t = I18N[currentLang];
+
+      const filtered = attendanceLogs.filter(log => {
+        const matchesSearch = !search ||
+          log.id.toLowerCase().includes(search) ||
+          log.name.toLowerCase().includes(search);
+        const matchesClass = classFilter === 'ALL' || log.classId === classFilter;
+        const matchesDate = !dateFilter || log.date === dateFilter;
+        return matchesSearch && matchesClass && matchesDate;
+      });
+
+      tbody.innerHTML = '';
+      if (filtered.length === 0) {
+        emptyEl.classList.remove('hidden');
+      } else {
+        emptyEl.classList.add('hidden');
+        filtered.forEach(log => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50 transition';
+          tr.innerHTML = `
+            <td class="py-3.5 px-5 font-semibold text-indigo-700 whitespace-nowrap">${escapeHtml(log.id)}</td>
+            <td class="py-3.5 px-5 font-medium text-slate-900 whitespace-nowrap">${escapeHtml(log.name)}</td>
+            <td class="py-3.5 px-5 text-slate-600 whitespace-nowrap">${escapeHtml(getClassName(log.classId))}</td>
+            <td class="py-3.5 px-5 text-slate-600 whitespace-nowrap">${escapeHtml(log.date)}</td>
+            <td class="py-3.5 px-5 text-slate-600 font-mono text-xs whitespace-nowrap">${escapeHtml(log.time)}</td>
+            <td class="py-3.5 px-5 text-right whitespace-nowrap">
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                ${t.status_present}
+              </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+      updateStats();
+    }
+
+    function promptClearToday() {
+      const t = I18N[currentLang];
+      openConfirmModal(t.confirm_clear_title, t.confirm_clear_msg, () => {
+        const today = getTodayDateString();
+        attendanceLogs = attendanceLogs.filter(l => l.date !== today);
+        saveLogs();
+        renderAttendanceTable();
+        showToast(t.toast_cleared, 'warning');
+      });
+    }
+
+    function exportToCSV() {
+      const t = I18N[currentLang];
+      if (attendanceLogs.length === 0) {
+        showToast(t.toast_no_export, 'warning');
+        return;
+      }
+      const headers = ['ID', 'Name', 'Class/Team', 'Date', 'Time', 'Status'];
+      const rows = attendanceLogs.map(l => [
+        `"${l.id}"`,
+        `"${l.name.replace(/"/g, '""')}"`,
+        `"${getClassName(l.classId).replace(/"/g, '""')}"`,
+        `"${l.date}"`,
+        `"${l.time}"`,
+        `"Present"`
+      ]);
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `attendance_${getTodayDateString()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // ------------------------------------------------------------
+    // LIVE QR SCANNER
+    // ------------------------------------------------------------
+    function populateCameras() {
+      if (typeof Html5Qrcode === 'undefined') return;
+      Html5Qrcode.getCameras().then(devices => {
+        const select = document.getElementById('camera-select');
+        select.innerHTML = '';
+        if (devices && devices.length) {
+          devices.forEach((device, idx) => {
+            const opt = document.createElement('option');
+            opt.value = device.id;
+            opt.textContent = device.label || `Camera ${idx + 1}`;
+            select.appendChild(opt);
+          });
+        } else {
+          select.innerHTML = '<option value="">Default Camera</option>';
+        }
+      }).catch(() => {});
+    }
+
+    function updateScannerStatusUI(running) {
+      const pill = document.getElementById('scanner-status-pill');
+      const startBtn = document.getElementById('btn-start-scan');
+      const stopBtn = document.getElementById('btn-stop-scan');
+      const placeholder = document.getElementById('reader-placeholder');
+      const t = I18N[currentLang];
+
+      if (running) {
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit';
+        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>${t.status_running}</span>`;
+        startBtn.disabled = true;
+        startBtn.className = 'flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-100 text-slate-400 text-sm font-semibold cursor-not-allowed transition';
+        stopBtn.disabled = false;
+        stopBtn.className = 'flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition';
+        placeholder.classList.add('hidden');
+      } else {
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 w-fit';
+        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>${t.status_stopped}</span>`;
+        startBtn.disabled = false;
+        startBtn.className = 'flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition';
+        stopBtn.disabled = true;
+        stopBtn.className = 'flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-100 text-slate-400 text-sm font-semibold cursor-not-allowed transition';
+        placeholder.classList.remove('hidden');
+      }
+    }
+
+    async function startScanner() {
+      if (isScanning) return;
+      try {
+        if (!html5QrCode) html5QrCode = new Html5Qrcode('reader');
+        const camId = document.getElementById('camera-select').value;
+        await html5QrCode.start(
+          camId || { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 230, height: 230 } },
+          (decodedText) => {
+            const now = Date.now();
+            if (decodedText === lastScanCooldown.text && now - lastScanCooldown.time < 2500) return;
+            lastScanCooldown = { text: decodedText, time: now };
+            processScannedData(decodedText);
+          },
+          () => {}
+        );
+        isScanning = true;
+        updateScannerStatusUI(true);
+      } catch (err) {
+        showToast(I18N[currentLang].toast_camera_error, 'error');
+      }
+    }
+
+    async function stopScanner() {
+      if (!html5QrCode || !isScanning) return;
+      try { await html5QrCode.stop(); } catch (e) {}
+      isScanning = false;
+      updateScannerStatusUI(false);
+    }
+
+    function handleManualCheckIn(e) {
+      e.preventDefault();
+      const input = document.getElementById('manual-id-input');
+      const val = input.value.trim();
+      if (!val) return;
+      processScannedData(val);
+      input.value = '';
+    }
+
+    function processScannedData(rawText) {
+      const t = I18N[currentLang];
+      const scannedId = rawText.trim().split('|')[0].trim().toUpperCase();
+      const activeClassId = document.getElementById('scanner-class-select').value;
+      const today = getTodayDateString();
+      const timeNow = getCurrentTimeString();
+
+      const member = members.find(m => m.id.toUpperCase() === scannedId);
+      if (!member) {
+        playBeep('warning');
+        showToast(`${t.toast_not_found} (${scannedId})`, 'error');
+        renderLastScanCard({ id: scannedId, name: '—', classId: activeClassId, time: timeNow }, 'error');
+        return;
+      }
+
+      if (activeClassId && member.classId !== activeClassId) {
+        playBeep('warning');
+        showToast(`${member.name}: ${t.toast_wrong_class}`, 'warning');
+        renderLastScanCard({ ...member, time: timeNow }, 'wrong_class');
+        return;
+      }
+
+      const duplicate = attendanceLogs.find(l => l.id === member.id && l.classId === member.classId && l.date === today);
+      if (duplicate) {
+        playBeep('warning');
+        showToast(`${member.name} — ${t.toast_duplicate}`, 'warning');
+        renderLastScanCard({ ...member, time: duplicate.time }, 'duplicate');
+        return;
+      }
+
+      const newLog = { id: member.id, name: member.name, classId: member.classId, date: today, time: timeNow, status: 'Present' };
+      attendanceLogs.unshift(newLog);
+      saveLogs();
+      renderAttendanceTable();
+
+      playBeep('success');
+      showToast(`${member.name} — ${t.toast_marked}`, 'success');
+      renderLastScanCard(newLog, 'success');
+    }
+
+    function renderLastScanCard(data, state) {
+      const container = document.getElementById('last-scan-content');
+      const t = I18N[currentLang];
+      const styles = {
+        success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        duplicate: 'bg-amber-50 text-amber-700 border-amber-200',
+        wrong_class: 'bg-amber-50 text-amber-700 border-amber-200',
+        error: 'bg-rose-50 text-rose-700 border-rose-200'
+      };
+      const labels = {
+        success: t.toast_marked,
+        duplicate: t.toast_duplicate,
+        wrong_class: t.toast_wrong_class,
+        error: t.toast_not_found
+      };
+      container.innerHTML = `
+        <div class="text-left space-y-3 fade-in">
+          <div class="p-3 rounded-xl border text-xs font-semibold ${styles[state]}">${labels[state]}</div>
+          <div class="flex items-center gap-3 pt-1">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold text-lg shrink-0">
+              ${escapeHtml(data.name.charAt(0) || '?')}
+            </div>
+            <div class="min-w-0">
+              <h4 class="font-bold text-slate-900 truncate">${escapeHtml(data.name)}</h4>
+              <p class="text-xs text-slate-500 truncate">${escapeHtml(getClassName(data.classId))}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
+            <div class="bg-slate-50 p-2.5 rounded-xl">
+              <span class="text-slate-400 block">${t.th_id}</span>
+              <span class="font-bold text-slate-800">${escapeHtml(data.id)}</span>
+            </div>
+            <div class="bg-slate-50 p-2.5 rounded-xl">
+              <span class="text-slate-400 block">${t.badge_marked_at}</span>
+              <span class="font-bold text-slate-800 font-mono">${escapeHtml(data.time)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      document.getElementById('date-filter').value = getTodayDateString();
+      setLanguage(currentLang);
+      if (members.length > 0) previewMemberQR(members[0]);
+    });
+  </script>
+</body>
+</html>
