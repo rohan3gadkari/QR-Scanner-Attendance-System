@@ -188,7 +188,7 @@
       <!-- Navigation Tabs -->
       <nav class="bg-white rounded-2xl border border-slate-200 p-1.5 flex gap-1 overflow-x-auto no-scrollbar shadow-sm">
         <button data-nav="scanner" onclick="switchAppTab('scanner')" class="nav-btn px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white whitespace-nowrap transition" data-i18n="nav_scanner">लाइव्ह QR स्कॅनर</button>
-        <button data-nav="dashboard" onclick="switchAppTab('dashboard')" class="nav-btn px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap transition" data-i18n="nav_dashboard">डॅशबोर्ड / नोंदी</button>
+        <button data-nav="dashboard" onclick="switchAppTab('dashboard')" class="nav-btn admin-only px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap transition" data-i18n="nav_dashboard">डॅशबोर्ड / नोंदी</button>
         <button data-nav="classes" onclick="switchAppTab('classes')" class="nav-btn admin-only px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap transition" data-i18n="nav_classes">वर्ग / टीम</button>
         <button data-nav="members" onclick="switchAppTab('members')" class="nav-btn admin-only px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap transition" data-i18n="nav_members">सदस्य व QR जनरेटर</button>
         <button data-nav="myqr" onclick="switchAppTab('myqr')" class="nav-btn student-only px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap transition" data-i18n="nav_myqr">माझा QR पास</button>
@@ -552,7 +552,7 @@
     let videoStream = null;
     let scanRafId = null;
     let lastScan = { id: '', at: 0 };
-    let previewMember = null;
+    let selectedMemberForQR = null;
     let confirmCallback = null;
 
     async function sha256(text) {
@@ -743,10 +743,16 @@
       document.querySelectorAll('.student-only').forEach(el => el.classList.toggle('hidden', isAdmin));
 
       renderAll();
-      switchAppTab('scanner');
+      switchAppTab(isAdmin ? 'scanner' : 'myqr');
     }
 
     function switchAppTab(tab) {
+      const isAdmin = currentUser && currentUser.role === 'admin';
+      const adminOnlyTabs = ['dashboard', 'classes', 'members'];
+      if (!isAdmin && adminOnlyTabs.includes(tab)) {
+        tab = 'myqr';
+      }
+
       if (tab !== 'scanner') stopScanner();
       document.querySelectorAll('.app-view').forEach(v => v.classList.add('hidden'));
       const view = document.getElementById(`view-${tab}`);
@@ -785,7 +791,7 @@
         `<tr><td class="py-3 px-4 font-semibold text-indigo-700">${esc(m.id)}</td><td class="py-3 px-4">${esc(m.name)}</td><td class="py-3 px-4 text-slate-500">${esc(m.classId)}</td><td class="py-3 px-4 text-right"><button onclick="previewMember('${esc(m.id)}')" class="px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">${I18N[currentLang].view_qr}</button></td></tr>`
       ).join('');
 
-      if (!previewMember && db.members.length > 0) previewMember(db.members[0].id);
+      if (!selectedMemberForQR && db.members.length > 0) previewMember(db.members[0].id);
       renderLogsTable();
     }
 
@@ -876,7 +882,7 @@
       const db = loadDB();
       const member = db.members.find(m => m.id === id);
       if (!member) return;
-      previewMember = member;
+      selectedMemberForQR = member;
       document.getElementById('card-name').textContent = member.name;
       document.getElementById('card-class').textContent = member.classId;
       document.getElementById('card-id').textContent = member.id;
@@ -894,7 +900,7 @@
     }
 
     function downloadQRPNG() {
-      if (!previewMember) return;
+      if (!selectedMemberForQR) return;
       const box = document.getElementById('qr-preview');
       const canvas = box.querySelector('canvas');
       const img = box.querySelector('img');
@@ -902,7 +908,7 @@
       if (!url) return;
       const a = document.createElement('a');
       a.href = url;
-      a.download = `QR_${previewMember.id}.png`;
+      a.download = `QR_${selectedMemberForQR.id}.png`;
       a.click();
     }
 
